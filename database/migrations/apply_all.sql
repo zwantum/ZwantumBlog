@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS blog_authors (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE blog_authors ADD COLUMN IF NOT EXISTS user_id VARCHAR(255);
 CREATE INDEX IF NOT EXISTS idx_blog_authors_slug ON blog_authors(slug);
 CREATE INDEX IF NOT EXISTS idx_blog_authors_user_id ON blog_authors(user_id);
 
