@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS blog_media (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE blog_media ADD COLUMN IF NOT EXISTS storage_path TEXT;
 CREATE INDEX IF NOT EXISTS idx_blog_media_mime_type ON blog_media(mime_type);
 CREATE INDEX IF NOT EXISTS idx_blog_media_created_at ON blog_media(created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS blog_media_url_idx ON blog_media(url);
@@ -71,6 +72,7 @@ CREATE TABLE IF NOT EXISTS blog_categories (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE blog_categories ADD COLUMN IF NOT EXISTS parent_id UUID REFERENCES blog_categories(id) ON DELETE SET NULL;
 ALTER TABLE blog_categories ADD COLUMN IF NOT EXISTS no_index BOOLEAN NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS idx_blog_categories_slug ON blog_categories(slug);
@@ -123,6 +125,9 @@ CREATE TABLE IF NOT EXISTS blog_posts (
 -- Safe backwards-compatible columns check for existing databases
 ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS content_html TEXT;
 ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS featured_image_caption TEXT;
+ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS is_featured BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ;
+ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS idx_blog_posts_slug ON blog_posts(slug);
 CREATE INDEX IF NOT EXISTS idx_blog_posts_status ON blog_posts(status);
@@ -220,6 +225,7 @@ CREATE TABLE IF NOT EXISTS blog_comments (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE blog_comments ADD COLUMN IF NOT EXISTS parent_id UUID REFERENCES blog_comments(id) ON DELETE CASCADE;
 CREATE INDEX IF NOT EXISTS idx_blog_comments_post_status ON blog_comments(post_id, status);
 CREATE INDEX IF NOT EXISTS idx_blog_comments_parent ON blog_comments(parent_id);
 
