@@ -117,6 +117,88 @@ export class SupabaseDatabaseAdapter implements BlogDatabaseAdapter {
     const from = (page - 1) * limit;
     const to = from + limit - 1;
 
+    const emptyResult: PaginatedResult<Post> = {
+      data: [],
+      page,
+      limit,
+      total: 0,
+      totalPages: 1,
+      hasNextPage: false,
+      hasPrevPage: page > 1,
+    };
+
+    // Resolve junction-table filters (categoryId / categorySlug, tagId / tagSlug)
+    let filterPostIds: string[] | null = null;
+
+    if (params?.categoryId || params?.categorySlug) {
+      let resolvedCategoryId: string | null = isValidUUID(params.categoryId) ? params.categoryId : null;
+      if (!resolvedCategoryId && (params.categorySlug || params.categoryId)) {
+        const lookupVal = params.categorySlug || params.categoryId!;
+        const { data: catRow } = await this.client
+          .from('blog_categories')
+          .select('id')
+          .or(`slug.eq.${lookupVal},name.eq.${lookupVal}`)
+          .limit(1)
+          .maybeSingle();
+        resolvedCategoryId = catRow?.id || null;
+      }
+      if (!resolvedCategoryId) return emptyResult;
+
+      const { data: catPostRows, error: catErr } = await this.client
+        .from('blog_post_categories')
+        .select('post_id')
+        .eq('category_id', resolvedCategoryId);
+      if (catErr) throw catErr;
+
+      const ids = (catPostRows || []).map((r: { post_id: string }) => r.post_id);
+      if (ids.length === 0) return emptyResult;
+      filterPostIds = ids;
+    }
+
+    if (params?.tagId || params?.tagSlug) {
+      let resolvedTagId: string | null = isValidUUID(params.tagId) ? params.tagId : null;
+      if (!resolvedTagId && (params.tagSlug || params.tagId)) {
+        const lookupVal = params.tagSlug || params.tagId!;
+        const { data: tagRow } = await this.client
+          .from('blog_tags')
+          .select('id')
+          .or(`slug.eq.${lookupVal},name.eq.${lookupVal}`)
+          .limit(1)
+          .maybeSingle();
+        resolvedTagId = tagRow?.id || null;
+      }
+      if (!resolvedTagId) return emptyResult;
+
+      const { data: tagPostRows, error: tagErr } = await this.client
+        .from('blog_post_tags')
+        .select('post_id')
+        .eq('tag_id', resolvedTagId);
+      if (tagErr) throw tagErr;
+
+      const ids = (tagPostRows || []).map((r: { post_id: string }) => r.post_id);
+      if (ids.length === 0) return emptyResult;
+      filterPostIds = filterPostIds ? filterPostIds.filter((id) => ids.includes(id)) : ids;
+      if (filterPostIds && filterPostIds.length === 0) return emptyResult;
+    }
+
+    // Resolve authorId / authorSlug
+    let resolvedAuthorId: string | undefined = undefined;
+    if (params?.authorId || params?.authorSlug) {
+      if (isValidUUID(params.authorId)) {
+        resolvedAuthorId = params.authorId;
+      } else {
+        const lookupVal = params.authorSlug || params.authorId!;
+        const { data: authRow } = await this.client
+          .from('blog_authors')
+          .select('id')
+          .or(`slug.eq.${lookupVal},name.eq.${lookupVal}`)
+          .limit(1)
+          .maybeSingle();
+        if (!authRow?.id) return emptyResult;
+        resolvedAuthorId = authRow.id;
+      }
+    }
+
     let query = this.client
       .from('blog_posts')
       .select(
@@ -124,7 +206,16 @@ export class SupabaseDatabaseAdapter implements BlogDatabaseAdapter {
         { count: 'exact' }
       );
 
-    if (!params?.includeTrashed) {
+    if (filterPostIds !== null) {
+      query = query.in('id', filterPostIds);
+    }
+
+    const requestingTrash =
+      params?.includeTrashed ||
+      params?.status === 'trash' ||
+      (Array.isArray(params?.status) && params.status.includes('trash'));
+
+    if (!requestingTrash) {
       query = query.is('deleted_at', null).neq('status', 'trash');
     }
 
@@ -140,12 +231,29 @@ export class SupabaseDatabaseAdapter implements BlogDatabaseAdapter {
       query = query.eq('is_featured', params.isFeatured);
     }
 
-    if (params?.authorId) {
-      query = query.eq('author_id', params.authorId);
+    if (params?.contentType) {
+      query = query.eq('content_type', params.contentType);
+    }
+
+    if (resolvedAuthorId) {
+      query = query.eq('author_id', resolvedAuthorId);
     }
 
     if (params?.search) {
-      query = query.ilike('title', `%${params.search}%`);
+      const q = params.search.trim().replace(/[,()]/g, ' ');
+      if (q) {
+        query = query.or(`title.ilike.%${q}%,slug.ilike.%${q}%,excerpt.ilike.%${q}%`);
+      }
+    }
+
+    if (params?.dateFrom) {
+      const fromIso = new Date(`${params.dateFrom}T00:00:00.000`).toISOString();
+      query = query.or(`published_at.gte.${fromIso},and(published_at.is.null,created_at.gte.${fromIso})`);
+    }
+
+    if (params?.dateTo) {
+      const toIso = new Date(`${params.dateTo}T23:59:59.999`).toISOString();
+      query = query.or(`published_at.lte.${toIso},and(published_at.is.null,created_at.lte.${toIso})`);
     }
 
     const sortField = params?.sortBy || 'published_at';
@@ -494,6 +602,28 @@ export class SupabaseDatabaseAdapter implements BlogDatabaseAdapter {
   }
 
   // --- TAGS ---
+  private async enrichTagCounts(tags: Tag[]): Promise<Tag[]> {
+    if (!tags.length) return tags;
+    try {
+      const { data: rows } = await this.client.from('blog_post_tags').select('tag_id');
+      if (rows && Array.isArray(rows)) {
+        const counts = new Map<string, number>();
+        for (const r of rows) {
+          if (r.tag_id) {
+            counts.set(r.tag_id, (counts.get(r.tag_id) || 0) + 1);
+          }
+        }
+        return tags.map((t) => ({
+          ...t,
+          post_count: counts.get(t.id) ?? t.post_count ?? 0,
+        }));
+      }
+    } catch {
+      // Non-fatal fallback to stored post_count
+    }
+    return tags;
+  }
+
   async getTags(params?: PaginationParams): Promise<PaginatedResult<Tag>> {
     const page = params?.page || 1;
     const limit = params?.limit || 50;
@@ -507,8 +637,9 @@ export class SupabaseDatabaseAdapter implements BlogDatabaseAdapter {
       .range(from, to);
 
     if (error) throw error;
+    const enriched = await this.enrichTagCounts((data || []) as Tag[]);
     return {
-      data: (data || []) as Tag[],
+      data: enriched,
       page,
       limit,
       total: count || 0,
@@ -521,7 +652,7 @@ export class SupabaseDatabaseAdapter implements BlogDatabaseAdapter {
   async getAllTags(): Promise<Tag[]> {
     const { data, error } = await this.client.from('blog_tags').select('*').order('name', { ascending: true });
     if (error) throw error;
-    return (data || []) as Tag[];
+    return this.enrichTagCounts((data || []) as Tag[]);
   }
 
   async getTagById(id: string): Promise<Tag | null> {
@@ -537,8 +668,32 @@ export class SupabaseDatabaseAdapter implements BlogDatabaseAdapter {
   }
 
   async createTag(input: TagInput): Promise<Tag> {
-    const { data, error } = await this.client.from('blog_tags').insert(input).select().single();
-    if (error) throw error;
+    const cleanName = input.name.trim();
+    const resolvedSlug = input.slug || cleanName.toLowerCase().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
+
+    // Check existing by slug or case-insensitive name to prevent duplicate rows
+    const { data: existing } = await this.client
+      .from('blog_tags')
+      .select('*')
+      .or(`slug.eq.${resolvedSlug},name.ilike.${cleanName}`)
+      .limit(1);
+
+    if (existing && existing.length > 0) {
+      return existing[0] as Tag;
+    }
+
+    const { data, error } = await this.client
+      .from('blog_tags')
+      .insert({ ...input, name: cleanName, slug: resolvedSlug })
+      .select()
+      .single();
+
+    if (error) {
+      // Handle race condition on unique slug constraint
+      const retry = await this.getTagBySlug(resolvedSlug);
+      if (retry) return retry;
+      throw error;
+    }
     return data as Tag;
   }
 

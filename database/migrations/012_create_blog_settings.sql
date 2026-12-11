@@ -26,6 +26,7 @@ VALUES (
         "enableAutosave": true,
         "enableTableOfContents": true,
         "enableOgImageGenerator": true,
+        "defaultFeaturedImage": "",
         "timezone": "UTC"
     }'::jsonb,
     'General blog module configuration'
@@ -45,5 +46,6 @@ ON CONFLICT (key) DO UPDATE SET
         "enableAutosave": true,
         "enableTableOfContents": true,
         "enableOgImageGenerator": true,
+        "defaultFeaturedImage": "",
         "timezone": "UTC"
     }'::jsonb || blog_settings.value;

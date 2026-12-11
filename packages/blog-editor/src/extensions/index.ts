@@ -19,6 +19,7 @@ import { BlogCallout } from './callout';
 import { BlogCTA } from './cta';
 import { BlogFAQ } from './faq';
 import { FontSize } from './fontSize';
+import { TextAlign } from './textAlign';
 import { BlogEditorConfig } from '@zwantum/blog-types';
 
 export function getBlogEditorExtensions(config?: BlogEditorConfig) {
@@ -30,6 +31,7 @@ export function getBlogEditorExtensions(config?: BlogEditorConfig) {
       orderedList: { keepMarks: true },
     }),
     FontSize,
+    TextAlign,
     Underline,
     Highlight.configure({ multicolor: true }),
     Link.configure({
@@ -77,6 +79,7 @@ export * from './callout';
 export * from './cta';
 export * from './faq';
 export * from './fontSize';
+export * from './textAlign';
 export * from './citation';
 export * from './image';
 export * from './preserveStyleAndClass';

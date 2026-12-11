@@ -207,7 +207,38 @@ export const BlogSettingsView: React.FC<BlogSettingsViewProps> = ({
 
   const [activeTab, setActiveTab] = useState<'general' | 'modules' | 'redirects' | 'backup'>('general');
   const [saving, setSaving] = useState(false);
+  const [uploadingDefaultImg, setUploadingDefaultImg] = useState(false);
+  const defaultImgInputRef = useRef<HTMLInputElement>(null);
   const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  const handleDefaultImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingDefaultImg(true);
+    try {
+      const uploaded = await client.media.upload({
+        file,
+        filename: file.name,
+        mimeType: file.type || 'image/jpeg',
+        altText: `${settings.blogTitle || 'Blog'} Default Featured Image`,
+        title: file.name,
+      });
+      setSettings((prev) => ({ ...prev, defaultFeaturedImage: uploaded.url }));
+      setToastMessage({ text: 'Default featured image uploaded. Click "Save General Settings" to apply.', type: 'success' });
+    } catch {
+      // Fallback to data URL when storage is in-memory or unavailable
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setSettings((prev) => ({ ...prev, defaultFeaturedImage: reader.result as string }));
+        }
+      };
+      reader.readAsDataURL(file);
+    } finally {
+      setUploadingDefaultImg(false);
+      if (defaultImgInputRef.current) defaultImgInputRef.current.value = '';
+    }
+  };
 
   // Backup & Restore State
   const [exportingBackup, setExportingBackup] = useState(false);
@@ -398,6 +429,112 @@ export const BlogSettingsView: React.FC<BlogSettingsViewProps> = ({
                 value={settings.timezone}
                 onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
               />
+            </div>
+
+            {/* Default Featured Image Fallback */}
+            <div
+              style={{
+                padding: '16px',
+                borderRadius: '12px',
+                border: '1px solid #e2e8f0',
+                background: '#f8fafc',
+                marginBottom: '18px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                  <circle cx="9" cy="9" r="2" />
+                  <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                </svg>
+                <span style={{ fontSize: '14px', fontWeight: 700, color: '#0f172a' }}>Default Featured Image</span>
+              </div>
+              <p style={{ margin: '0 0 12px 0', fontSize: '12.5px', color: '#64748b', lineHeight: 1.5 }}>
+                Fallback image automatically shown on any article, card, bulk-imported post, and social share when no specific featured image is uploaded.
+              </p>
+
+              <input
+                ref={defaultImgInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleDefaultImageUpload}
+                style={{ display: 'none' }}
+              />
+
+              {settings.defaultFeaturedImage && (
+                <div style={{ marginBottom: '12px' }}>
+                  <img
+                    src={settings.defaultFeaturedImage}
+                    alt="Default featured"
+                    style={{
+                      width: '100%',
+                      maxWidth: '420px',
+                      maxHeight: '210px',
+                      objectFit: 'cover',
+                      borderRadius: '10px',
+                      border: '1px solid #e2e8f0',
+                      display: 'block',
+                    }}
+                  />
+                </div>
+              )}
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                <button
+                  type="button"
+                  disabled={uploadingDefaultImg}
+                  onClick={() => defaultImgInputRef.current?.click()}
+                  style={{
+                    padding: '7px 14px',
+                    borderRadius: '8px',
+                    border: '1px solid #fde047',
+                    background: '#fefce8',
+                    color: '#a16207',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    cursor: uploadingDefaultImg ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {uploadingDefaultImg
+                    ? 'Uploading...'
+                    : settings.defaultFeaturedImage
+                      ? 'Change Image'
+                      : 'Upload Default Image'}
+                </button>
+
+                {settings.defaultFeaturedImage && (
+                  <button
+                    type="button"
+                    onClick={() => setSettings({ ...settings, defaultFeaturedImage: '' })}
+                    style={{
+                      padding: '7px 14px',
+                      borderRadius: '8px',
+                      border: '1px solid #fecaca',
+                      background: '#fef2f2',
+                      color: '#dc2626',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Remove Default Image
+                  </button>
+                )}
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '5px' }}>
+                  Or paste direct Image URL:
+                </label>
+                <input
+                  type="url"
+                  className="zw-admin-input"
+                  placeholder="https://example.com/default-cover.jpg"
+                  value={settings.defaultFeaturedImage || ''}
+                  onChange={(e) => setSettings({ ...settings, defaultFeaturedImage: e.target.value })}
+                  style={{ background: '#ffffff' }}
+                />
+              </div>
             </div>
 
             <div style={{ paddingTop: '16px', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'flex-end' }}>

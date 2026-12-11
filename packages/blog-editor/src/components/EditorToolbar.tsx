@@ -397,6 +397,71 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
 
           <div className="zw-blog-toolbar-divider" />
 
+          {/* Text Alignment */}
+          <div className="zw-blog-toolbar-group" title="Text Alignment">
+            <button
+              type="button"
+              className={`zw-blog-toolbar-btn ${
+                editor.isActive({ textAlign: 'left' }) ||
+                (!editor.isActive({ textAlign: 'center' }) &&
+                  !editor.isActive({ textAlign: 'right' }) &&
+                  !editor.isActive({ textAlign: 'justify' }))
+                  ? 'is-active'
+                  : ''
+              }`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => editor.chain().focus().setTextAlign('left').run()}
+              title="Align Left"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="21" y1="6" x2="3" y2="6" />
+                <line x1="15" y1="12" x2="3" y2="12" />
+                <line x1="17" y1="18" x2="3" y2="18" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`zw-blog-toolbar-btn ${editor.isActive({ textAlign: 'center' }) ? 'is-active' : ''}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => editor.chain().focus().setTextAlign('center').run()}
+              title="Align Center"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="21" y1="6" x2="3" y2="6" />
+                <line x1="17" y1="12" x2="7" y2="12" />
+                <line x1="19" y1="18" x2="5" y2="18" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`zw-blog-toolbar-btn ${editor.isActive({ textAlign: 'right' }) ? 'is-active' : ''}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => editor.chain().focus().setTextAlign('right').run()}
+              title="Align Right"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="21" y1="6" x2="3" y2="6" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+                <line x1="21" y1="18" x2="7" y2="18" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`zw-blog-toolbar-btn ${editor.isActive({ textAlign: 'justify' }) ? 'is-active' : ''}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => editor.chain().focus().setTextAlign('justify').run()}
+              title="Justify"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="21" y1="6" x2="3" y2="6" />
+                <line x1="21" y1="12" x2="3" y2="12" />
+                <line x1="21" y1="18" x2="3" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <div className="zw-blog-toolbar-divider" />
+
           {/* Lists & Quotes */}
           <div className="zw-blog-toolbar-group" title="Lists & Quotes">
             {/* Bullet List Icon */}

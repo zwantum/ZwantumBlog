@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Post } from '@zwantum/blog-types';
+import { useOptionalBlog } from '../../context/BlogProvider';
 
 export interface BlogCardProps {
   post: Post;
@@ -14,6 +15,21 @@ export const BlogCard: React.FC<BlogCardProps> = ({
   onClick,
   className = '',
 }) => {
+  const blog = useOptionalBlog();
+  const [defaultImage, setDefaultImage] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!post.featured_image?.url && blog) {
+      blog.settings
+        .get()
+        .then((st) => {
+          if (st?.defaultFeaturedImage) setDefaultImage(st.defaultFeaturedImage);
+        })
+        .catch(() => {});
+    }
+  }, [blog, post.featured_image?.url]);
+
+  const coverUrl = post.featured_image?.url || defaultImage;
   const postUrl = `${basePath}/${post.slug}`;
   const dateFormatted = post.published_at
     ? new Date(post.published_at).toLocaleDateString(undefined, {
@@ -25,7 +41,7 @@ export const BlogCard: React.FC<BlogCardProps> = ({
 
   return (
     <article className={`zw-blog-card ${className}`} style={{ display: 'flex', flexDirection: 'column', borderRadius: '12px', overflow: 'hidden', border: '1px solid #e2e8f0', background: '#fff', transition: 'transform 0.2s, box-shadow 0.2s' }}>
-      {post.featured_image?.url && (
+      {coverUrl && (
         <a
           href={postUrl}
           onClick={(e) => {
@@ -37,8 +53,8 @@ export const BlogCard: React.FC<BlogCardProps> = ({
           style={{ display: 'block', overflow: 'hidden', aspectRatio: '16/9' }}
         >
           <img
-            src={post.featured_image.url}
-            alt={post.featured_image.alt_text || post.title}
+            src={coverUrl}
+            alt={post.featured_image?.alt_text || post.title}
             loading="lazy"
             style={{ width: '100%', height: '100%', objectFit: 'cover' }}
           />

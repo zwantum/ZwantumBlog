@@ -10,4 +10,5 @@ export * from './components/base/CommentSection';
 export * from './components/base/AuthorAvatar';
 export * from './components/TableOfContents';
 export * from './components/BlogArticleReader';
+export * from './components/BlogTagArchive';
 

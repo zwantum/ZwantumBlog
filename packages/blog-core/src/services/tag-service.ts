@@ -34,6 +34,31 @@ export class TagService {
     });
   }
 
+  /**
+   * Finds an existing tag by slug or case-insensitive name, or creates a new one.
+   * Ensures the same tag is never stored as duplicate rows across multiple articles.
+   */
+  async findOrCreate(input: TagInput): Promise<Tag> {
+    validateTagInput(input);
+    const slug = input.slug ? slugify(input.slug) : slugify(input.name);
+    const normalizedName = input.name.trim().toLowerCase();
+
+    const bySlug = await this.db.getTagBySlug(slug);
+    if (bySlug) return bySlug;
+
+    const allTags = await this.db.getAllTags();
+    const byName = allTags.find(
+      (t) => t.slug.toLowerCase() === slug.toLowerCase() || t.name.trim().toLowerCase() === normalizedName
+    );
+    if (byName) return byName;
+
+    return this.db.createTag({
+      ...input,
+      name: input.name.trim(),
+      slug,
+    });
+  }
+
   async update(id: string, input: Partial<TagInput>): Promise<Tag> {
     if (input.slug) {
       input.slug = slugify(input.slug);

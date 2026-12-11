@@ -24,37 +24,198 @@ export interface BlogEditorProps {
 export function formatHtml(html: string): string {
   if (!html) return '';
   try {
-    let formatted = '';
-    let indent = 0;
-    const tab = '  ';
-    const tokens = html.replace(/>\s*</g, '><').match(/<[^>]+>|[^<]+/g) || [];
-    const selfClosing = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)/i;
+    const inlineTags = new Set([
+      'a', 'abbr', 'b', 'br', 'cite', 'code', 'del', 'em', 'i', 'ins',
+      'kbd', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub',
+      'sup', 'time', 'u', 'var', 'wbr',
+    ]);
+    const selfClosing = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
+    const spacingAfterBlock = /^(p|h[1-6]|ul|ol|blockquote|pre|table|div|section|article|figure|hr)$/i;
 
-    tokens.forEach((token) => {
+    const tokens = html.replace(/>\s+</g, '><').match(/<!--[\s\S]*?-->|<[^>]+>|[^<]+/g) || [];
+    const lines: string[] = [];
+    let indent = 0;
+    let currentLine = '';
+    const tab = '  ';
+
+    const flushLine = () => {
+      if (currentLine.trim()) {
+        lines.push(currentLine);
+      }
+      currentLine = '';
+    };
+
+    for (const token of tokens) {
+      if (token.startsWith('<!--')) {
+        flushLine();
+        lines.push(`${tab.repeat(indent)}${token}`);
+        continue;
+      }
+
       if (token.startsWith('</')) {
-        indent = Math.max(0, indent - 1);
-        formatted += '\n' + tab.repeat(indent) + token;
-      } else if (token.startsWith('<') && !token.startsWith('<!')) {
-        formatted += '\n' + tab.repeat(indent) + token;
-        const tagName = token.match(/<([a-zA-Z0-9-]+)/)?.[1];
-        const isSelf = token.endsWith('/>') || (tagName && selfClosing.test(tagName));
-        if (!isSelf) {
+        const tagName = (token.match(/<\/([a-zA-Z0-9-]+)/)?.[1] || '').toLowerCase();
+        if (inlineTags.has(tagName)) {
+          currentLine += token;
+        } else {
+          indent = Math.max(0, indent - 1);
+          if (currentLine.trim() && currentLine.trimStart().startsWith(`<${tagName}`)) {
+            // Single-line block like <p>Hello <strong>world</strong></p>
+            currentLine += token;
+            flushLine();
+          } else {
+            flushLine();
+            lines.push(`${tab.repeat(indent)}${token}`);
+          }
+          if (indent === 0 && spacingAfterBlock.test(tagName)) {
+            lines.push('');
+          }
+        }
+        continue;
+      }
+
+      if (token.startsWith('<')) {
+        const tagName = (token.match(/<([a-zA-Z0-9-]+)/)?.[1] || '').toLowerCase();
+        const isSelf = token.endsWith('/>') || selfClosing.test(tagName);
+
+        if (inlineTags.has(tagName)) {
+          if (!currentLine) currentLine = tab.repeat(indent);
+          currentLine += token;
+        } else if (isSelf) {
+          flushLine();
+          lines.push(`${tab.repeat(indent)}${token}`);
+          if (indent === 0 && spacingAfterBlock.test(tagName)) {
+            lines.push('');
+          }
+        } else {
+          flushLine();
+          currentLine = `${tab.repeat(indent)}${token}`;
           indent++;
         }
-      } else {
-        const trimmed = token.trim();
-        if (trimmed) {
-          formatted += trimmed;
-        }
+        continue;
       }
-    });
 
-    const res = formatted.trim();
+      // Text node
+      if (!currentLine) currentLine = tab.repeat(indent);
+      currentLine += token;
+    }
+
+    flushLine();
+    const res = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
     return res || html;
   } catch (err) {
     console.warn('formatHtml error:', err);
     return html;
   }
+}
+
+function renderTextWithSearch(text: string, query: string, keyPrefix: string): React.ReactNode {
+  if (!query) return text;
+  const lowerText = text.toLowerCase();
+  const lowerQuery = query.toLowerCase();
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let idx = lowerText.indexOf(lowerQuery);
+  let matchIdx = 0;
+
+  while (idx !== -1) {
+    if (idx > lastIndex) {
+      parts.push(text.slice(lastIndex, idx));
+    }
+    parts.push(
+      <mark
+        key={`${keyPrefix}-m-${matchIdx++}`}
+        style={{ background: '#fde047', color: '#0f172a', borderRadius: '2px', padding: 0 }}
+      >
+        {text.slice(idx, idx + query.length)}
+      </mark>
+    );
+    lastIndex = idx + query.length;
+    idx = lowerText.indexOf(lowerQuery, lastIndex);
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+  return parts;
+}
+
+function renderTagHighlighted(tag: string, query: string, keyPrefix: string): React.ReactNode {
+  const match = tag.match(/^(<\/?)([a-zA-Z0-9-]+)([\s\S]*?)(\/?>)$/);
+  if (!match) return <span style={{ color: '#94a3b8' }}>{renderTextWithSearch(tag, query, keyPrefix)}</span>;
+
+  const [, openBracket, tagName, attrsRaw, closeBracket] = match;
+  const attrParts: React.ReactNode[] = [];
+  const attrRegex = /(\s+)([a-zA-Z0-9:-]+)(=)("[^"]*"|'[^']*')|(\s+)([a-zA-Z0-9:-]+)/g;
+  let lastIdx = 0;
+  let m: RegExpExecArray | null;
+  let aIdx = 0;
+
+  while ((m = attrRegex.exec(attrsRaw)) !== null) {
+    if (m.index > lastIdx) {
+      attrParts.push(renderTextWithSearch(attrsRaw.slice(lastIdx, m.index), query, `${keyPrefix}-pre-${aIdx}`));
+    }
+    if (m[2]) {
+      attrParts.push(m[1]);
+      attrParts.push(
+        <span key={`${keyPrefix}-ak-${aIdx}`} style={{ color: '#c084fc' }}>
+          {renderTextWithSearch(m[2], query, `${keyPrefix}-ak-${aIdx}`)}
+        </span>
+      );
+      attrParts.push(
+        <span key={`${keyPrefix}-aeq-${aIdx}`} style={{ color: '#64748b' }}>
+          {m[3]}
+        </span>
+      );
+      attrParts.push(
+        <span key={`${keyPrefix}-av-${aIdx}`} style={{ color: '#a3e635' }}>
+          {renderTextWithSearch(m[4], query, `${keyPrefix}-av-${aIdx}`)}
+        </span>
+      );
+    } else if (m[6]) {
+      attrParts.push(m[5]);
+      attrParts.push(
+        <span key={`${keyPrefix}-ab-${aIdx}`} style={{ color: '#c084fc' }}>
+          {renderTextWithSearch(m[6], query, `${keyPrefix}-ab-${aIdx}`)}
+        </span>
+      );
+    }
+    lastIdx = attrRegex.lastIndex;
+    aIdx++;
+  }
+
+  if (lastIdx < attrsRaw.length) {
+    attrParts.push(renderTextWithSearch(attrsRaw.slice(lastIdx), query, `${keyPrefix}-tail`));
+  }
+
+  return (
+    <>
+      <span style={{ color: '#64748b' }}>{openBracket}</span>
+      <span style={{ color: '#38bdf8', fontWeight: 600 }}>{renderTextWithSearch(tagName, query, `${keyPrefix}-tn`)}</span>
+      {attrParts}
+      <span style={{ color: '#64748b' }}>{closeBracket}</span>
+    </>
+  );
+}
+
+function highlightHtml(code: string, searchQuery: string): React.ReactNode[] {
+  const tokens = code.match(/<!--[\s\S]*?-->|<[^>]+>|[^<]+/g) || [code];
+  return tokens.map((token, i) => {
+    if (token.startsWith('<!--')) {
+      return (
+        <span key={i} style={{ color: '#64748b', fontStyle: 'italic' }}>
+          {renderTextWithSearch(token, searchQuery, `c-${i}`)}
+        </span>
+      );
+    }
+    if (token.startsWith('<') && token.endsWith('>')) {
+      return <React.Fragment key={i}>{renderTagHighlighted(token, searchQuery, `t-${i}`)}</React.Fragment>;
+    }
+    return (
+      <span key={i} style={{ color: '#e2e8f0' }}>
+        {renderTextWithSearch(token, searchQuery, `tx-${i}`)}
+      </span>
+    );
+  });
 }
 
 export const BlogEditor = forwardRef<BlogEditorHandle, BlogEditorProps>(({
@@ -75,7 +236,10 @@ export const BlogEditor = forwardRef<BlogEditorHandle, BlogEditorProps>(({
   const [codeContent, setCodeContent] = useState('');
   const [isWordWrap, setIsWordWrap] = useState(true);
   const [isCopied, setIsCopied] = useState(false);
+  const [codeSearch, setCodeSearch] = useState('');
+  const [codeSearchIndex, setCodeSearchIndex] = useState(0);
   const codeGutterRef = useRef<HTMLDivElement>(null);
+  const codeHighlightRef = useRef<HTMLPreElement>(null);
   const codeTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   const extensions = useMemo(() => getBlogEditorExtensions(config), [config]);
@@ -118,6 +282,40 @@ export const BlogEditor = forwardRef<BlogEditorHandle, BlogEditorProps>(({
     if (codeGutterRef.current) {
       codeGutterRef.current.scrollTop = e.currentTarget.scrollTop;
     }
+    if (codeHighlightRef.current) {
+      codeHighlightRef.current.scrollTop = e.currentTarget.scrollTop;
+      codeHighlightRef.current.scrollLeft = e.currentTarget.scrollLeft;
+    }
+  };
+
+  const codeMatchPositions = useMemo(() => {
+    const q = codeSearch.trim().toLowerCase();
+    if (!q || !codeContent) return [];
+    const lower = codeContent.toLowerCase();
+    const positions: number[] = [];
+    let pos = lower.indexOf(q);
+    while (pos !== -1) {
+      positions.push(pos);
+      pos = lower.indexOf(q, pos + q.length);
+    }
+    return positions;
+  }, [codeContent, codeSearch]);
+
+  const handleFindNextInCode = () => {
+    if (codeMatchPositions.length === 0 || !codeTextareaRef.current) return;
+    const nextIdx = codeSearchIndex % codeMatchPositions.length;
+    const start = codeMatchPositions[nextIdx];
+    const end = start + codeSearch.trim().length;
+    const ta = codeTextareaRef.current;
+    ta.focus();
+    ta.setSelectionRange(start, end);
+    // Scroll textarea roughly to the matched line
+    const linesBefore = codeContent.slice(0, start).split('\n').length - 1;
+    const approxTop = Math.max(0, linesBefore * 21.45 - 120);
+    ta.scrollTop = approxTop;
+    if (codeGutterRef.current) codeGutterRef.current.scrollTop = approxTop;
+    if (codeHighlightRef.current) codeHighlightRef.current.scrollTop = approxTop;
+    setCodeSearchIndex((nextIdx + 1) % codeMatchPositions.length);
   };
 
   // Toggle between WYSIWYG Visual view and Raw HTML Source Code view
@@ -320,7 +518,71 @@ export const BlogEditor = forwardRef<BlogEditorHandle, BlogEditorProps>(({
               <span>HTML Source Code</span>
             </div>
 
-            <div className="zw-blog-code-view-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div className="zw-blog-code-view-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {/* Find in HTML */}
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  background: '#0f172a',
+                  border: '1px solid #334155',
+                  borderRadius: '6px',
+                  padding: '3px 8px',
+                }}
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  type="text"
+                  value={codeSearch}
+                  onChange={(e) => {
+                    setCodeSearch(e.target.value);
+                    setCodeSearchIndex(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleFindNextInCode();
+                    }
+                  }}
+                  placeholder="Find in HTML..."
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    outline: 'none',
+                    color: '#f1f5f9',
+                    fontSize: '12px',
+                    width: '120px',
+                  }}
+                />
+                {codeSearch.trim() && (
+                  <span style={{ fontSize: '11px', color: codeMatchPositions.length > 0 ? '#38bdf8' : '#f87171', fontWeight: 600 }}>
+                    {codeMatchPositions.length}
+                  </span>
+                )}
+                {codeMatchPositions.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleFindNextInCode}
+                    title="Jump to next match (Enter)"
+                    style={{
+                      background: '#334155',
+                      border: 'none',
+                      color: '#e2e8f0',
+                      fontSize: '11px',
+                      padding: '2px 6px',
+                      borderRadius: '4px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Next
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
                 className={`zw-blog-code-action-btn ${isWordWrap ? 'is-active' : ''}`}
@@ -410,57 +672,89 @@ export const BlogEditor = forwardRef<BlogEditorHandle, BlogEditorProps>(({
                 background: '#090d16',
                 borderRight: '1px solid #1e293b',
                 color: '#64748b',
-                fontFamily: 'monospace, Consolas, "Courier New", Courier',
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
                 fontSize: '13px',
-                lineHeight: '1.6',
+                lineHeight: '1.65',
                 textAlign: 'right',
                 userSelect: 'none',
                 overflowY: 'hidden',
                 boxSizing: 'border-box',
+                flexShrink: 0,
               }}
             >
               {codeLines.map((_, i) => (
-                <div key={i} className="zw-blog-code-gutter-line" style={{ minHeight: '20.8px' }}>
+                <div key={i} className="zw-blog-code-gutter-line" style={{ height: '21.45px' }}>
                   {i + 1}
                 </div>
               ))}
             </div>
 
-            {/* Code Input Area */}
-            <textarea
-              ref={codeTextareaRef}
-              className={`zw-blog-code-textarea ${isWordWrap ? 'wrap' : 'nowrap'}`}
-              value={codeContent}
-              onChange={(e) => {
-                const val = e.target.value;
-                setCodeContent(val);
-                // Real-time word and char count updates in code mode
-                setCharCount(val.length);
-                const words = val.replace(/<[^>]*>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
-                setWordCount(words);
-              }}
-              onScroll={handleCodeScroll}
-              spellCheck={false}
-              placeholder="<!-- Write or paste valid HTML source code here -->"
-              style={{
-                flex: 1,
-                padding: '16px',
-                background: '#0f172a',
-                color: '#f1f5f9',
-                border: 'none',
-                outline: 'none',
-                fontFamily: 'monospace, Consolas, "Courier New", Courier',
-                fontSize: '13px',
-                lineHeight: '1.6',
-                resize: 'none',
-                overflowY: 'auto',
-                tabSize: 2,
-                boxSizing: 'border-box',
-                whiteSpace: isWordWrap ? 'pre-wrap' : 'pre',
-                wordBreak: isWordWrap ? 'break-all' : 'normal',
-                overflowX: isWordWrap ? 'hidden' : 'auto',
-              }}
-            />
+            {/* Syntax-Highlighted Overlay + Transparent Editable Textarea */}
+            <div style={{ position: 'relative', flex: 1, overflow: 'hidden', background: '#0f172a' }}>
+              <pre
+                ref={codeHighlightRef}
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  margin: 0,
+                  padding: '16px',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                  fontSize: '13px',
+                  lineHeight: '1.65',
+                  tabSize: 2,
+                  boxSizing: 'border-box',
+                  whiteSpace: isWordWrap ? 'pre-wrap' : 'pre',
+                  wordBreak: isWordWrap ? 'break-word' : 'normal',
+                  overflowWrap: isWordWrap ? 'break-word' : 'normal',
+                  overflow: 'hidden',
+                  pointerEvents: 'none',
+                  color: '#e2e8f0',
+                }}
+              >
+                {highlightHtml(codeContent, codeSearch.trim())}
+                {'\n'}
+              </pre>
+
+              <textarea
+                ref={codeTextareaRef}
+                className={`zw-blog-code-textarea ${isWordWrap ? 'wrap' : 'nowrap'}`}
+                value={codeContent}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCodeContent(val);
+                  // Real-time word and char count updates in code mode
+                  setCharCount(val.length);
+                  const words = val.replace(/<[^>]*>/g, ' ').trim().split(/\s+/).filter(Boolean).length;
+                  setWordCount(words);
+                }}
+                onScroll={handleCodeScroll}
+                spellCheck={false}
+                placeholder="<!-- Write or paste valid HTML source code here -->"
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  height: '100%',
+                  padding: '16px',
+                  background: 'transparent',
+                  color: 'transparent',
+                  caretColor: '#f8fafc',
+                  border: 'none',
+                  outline: 'none',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                  fontSize: '13px',
+                  lineHeight: '1.65',
+                  resize: 'none',
+                  overflowY: 'auto',
+                  tabSize: 2,
+                  boxSizing: 'border-box',
+                  whiteSpace: isWordWrap ? 'pre-wrap' : 'pre',
+                  wordBreak: isWordWrap ? 'break-word' : 'normal',
+                  overflowWrap: isWordWrap ? 'break-word' : 'normal',
+                  overflowX: isWordWrap ? 'hidden' : 'auto',
+                }}
+              />
+            </div>
           </div>
         </div>
       )}

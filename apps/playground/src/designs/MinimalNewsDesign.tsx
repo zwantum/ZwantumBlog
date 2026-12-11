@@ -228,9 +228,6 @@ export const MinimalNewsDesign: React.FC = () => {
         }}
       >
         <span>© {new Date().getFullYear()} Zwantum. All rights reserved.</span>
-        <span>
-          Powered by <strong style={{ color: '#0f172a' }}>Zwantum</strong>
-        </span>
       </footer>
     </div>
   );

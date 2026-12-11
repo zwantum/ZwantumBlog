@@ -1,5 +1,5 @@
 import React from 'react';
-import { Post } from '@zwantum/blog-types';
+import { Post, Tag } from '@zwantum/blog-types';
 import { useBlogSettings } from '../hooks/useBlogData';
 import { BlogContent } from './BlogContent';
 import { ShareButtons } from './base/ShareButtons';
@@ -8,6 +8,8 @@ import { AuthorAvatar } from './base/AuthorAvatar';
 
 export interface BlogArticleReaderProps {
   post: Post;
+  basePath?: string;
+  onTagClick?: (tag: Tag) => void;
   showShareBar?: boolean;
   showAuthorBio?: boolean;
   showComments?: boolean;
@@ -18,6 +20,8 @@ export interface BlogArticleReaderProps {
 
 export const BlogArticleReader: React.FC<BlogArticleReaderProps> = ({
   post,
+  basePath,
+  onTagClick,
   showShareBar = true,
   showAuthorBio = true,
   showComments = true,
@@ -26,8 +30,9 @@ export const BlogArticleReader: React.FC<BlogArticleReaderProps> = ({
   className = '',
 }) => {
   const { settings } = useBlogSettings();
+  const resolvedBasePath = (basePath || settings?.basePath || '/blog').replace(/\/+$/, '');
 
-  const coverUrl = post.featured_image?.url;
+  const coverUrl = post.featured_image?.url || settings?.defaultFeaturedImage;
   const coverCaption = post.featured_image_caption || (post.featured_image as any)?.caption;
   const coverAlt = post.featured_image?.alt_text || post.title;
 
@@ -159,8 +164,15 @@ export const BlogArticleReader: React.FC<BlogArticleReaderProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', margin: '24px 0 32px 0' }}>
           <span style={{ fontSize: '12.5px', fontWeight: 600, color: '#64748b' }}>Tags:</span>
           {post.tags.map((tag) => (
-            <span
+            <a
               key={tag.id}
+              href={`${resolvedBasePath}/tag/${tag.slug}`}
+              onClick={(e) => {
+                if (onTagClick) {
+                  e.preventDefault();
+                  onTagClick(tag);
+                }
+              }}
               style={{
                 fontSize: '12px',
                 padding: '4px 10px',
@@ -169,10 +181,13 @@ export const BlogArticleReader: React.FC<BlogArticleReaderProps> = ({
                 border: '1px solid #e2e8f0',
                 color: '#334155',
                 fontWeight: 500,
+                textDecoration: 'none',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
               }}
             >
               #{tag.name}
-            </span>
+            </a>
           ))}
         </div>
       )}

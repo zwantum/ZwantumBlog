@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS blog_tags (
 ALTER TABLE blog_tags ADD COLUMN IF NOT EXISTS no_index BOOLEAN NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS idx_blog_tags_slug ON blog_tags(slug);
+CREATE INDEX IF NOT EXISTS idx_blog_tags_name_lower ON blog_tags(LOWER(name));
 
 -- 005: Posts
 CREATE TABLE IF NOT EXISTS blog_posts (
@@ -126,6 +127,7 @@ CREATE INDEX IF NOT EXISTS idx_blog_posts_slug ON blog_posts(slug);
 CREATE INDEX IF NOT EXISTS idx_blog_posts_status ON blog_posts(status);
 CREATE INDEX IF NOT EXISTS idx_blog_posts_author ON blog_posts(author_id);
 CREATE INDEX IF NOT EXISTS idx_blog_posts_published_at ON blog_posts(published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_blog_posts_created_at ON blog_posts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_blog_posts_scheduled_at ON blog_posts(scheduled_at) WHERE status = 'scheduled';
 CREATE INDEX IF NOT EXISTS idx_blog_posts_is_featured ON blog_posts(is_featured) WHERE is_featured = true;
 CREATE INDEX IF NOT EXISTS idx_blog_posts_deleted_at ON blog_posts(deleted_at);
@@ -245,6 +247,7 @@ VALUES (
         "enableAutosave": true,
         "enableTableOfContents": true,
         "enableOgImageGenerator": true,
+        "defaultFeaturedImage": "",
         "timezone": "UTC"
     }'::jsonb,
     'General blog module configuration'
@@ -264,6 +267,7 @@ ON CONFLICT (key) DO UPDATE SET
         "enableAutosave": true,
         "enableTableOfContents": true,
         "enableOgImageGenerator": true,
+        "defaultFeaturedImage": "",
         "timezone": "UTC"
     }'::jsonb || blog_settings.value;
 

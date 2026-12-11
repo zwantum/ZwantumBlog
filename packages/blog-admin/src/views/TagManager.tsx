@@ -77,9 +77,17 @@ export const TagManager: React.FC<TagManagerProps> = ({ client, className = '', 
     }
   };
 
+  const sanitizeSlugTyping = (val: string) =>
+    val
+      .toLowerCase()
+      .replace(/\s+/g, '-')
+      .replace(/[^a-z0-9-]/g, '')
+      .replace(/-{2,}/g, '-')
+      .replace(/^-+/, '');
+
   const handleSlugChange = (val: string) => {
     setIsSlugCustomized(true);
-    setTagSlug(slugify(val));
+    setTagSlug(sanitizeSlugTyping(val));
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -88,6 +96,14 @@ export const TagManager: React.FC<TagManagerProps> = ({ client, className = '', 
 
     try {
       const finalSlug = tagSlug.trim() ? slugify(tagSlug.trim()) : slugify(tagName.trim());
+      const duplicate = tags.find(
+        (t) => t.slug.toLowerCase() === finalSlug.toLowerCase() || t.name.trim().toLowerCase() === tagName.trim().toLowerCase()
+      );
+      if (duplicate) {
+        toast.warning(`Tag "${duplicate.name}" already exists.`, 'Duplicate Tag');
+        return;
+      }
+
       const robots = rankEnabled ? 'index,follow' : 'noindex,follow';
       const no_index = !rankEnabled;
 
@@ -874,7 +890,7 @@ export const TagManager: React.FC<TagManagerProps> = ({ client, className = '', 
                     <input
                       type="text"
                       value={editSlug}
-                      onChange={(e) => setEditSlug(slugify(e.target.value))}
+                      onChange={(e) => setEditSlug(sanitizeSlugTyping(e.target.value))}
                       style={{
                         width: '100%',
                         padding: '10px 14px 10px 52px',

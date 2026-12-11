@@ -1,6 +1,6 @@
 {
   "name": "@zwantum/blog-next",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Next.js App Router helpers, metadata generation, and SSR-safe editor loader for ZwantumBlog",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

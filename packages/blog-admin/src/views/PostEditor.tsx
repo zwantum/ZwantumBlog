@@ -88,7 +88,20 @@ export const PostEditor: React.FC<PostEditorProps> = ({
   const contentHtmlRef = useRef<string>('');
   const [status, setStatus] = useState<PostStatus>('draft');
   const [isFeatured, setIsFeatured] = useState(false);
+  const [publishedAt, setPublishedAt] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
+
+  const toDateTimeLocal = (iso?: string | null): string => {
+    if (!iso) return '';
+    try {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    } catch {
+      return '';
+    }
+  };
   const [selectedAuthorId, setSelectedAuthorId] = useState('');
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [categorySearch, setCategorySearch] = useState('');
@@ -150,7 +163,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
             setStatus(post.status);
             setInitialStatus(post.status);
             setIsFeatured(post.is_featured);
-            setScheduledAt(post.scheduled_at ? post.scheduled_at.slice(0, 16) : '');
+            setPublishedAt(toDateTimeLocal(post.published_at));
+            setScheduledAt(toDateTimeLocal(post.scheduled_at));
             const postAuthorId = post.author_id || (post as any).author?.id;
             if (postAuthorId) {
               setSelectedAuthorId(postAuthorId);
@@ -180,6 +194,14 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       .trim()
       .replace(/[\s\W-]+/g, '-')
       .replace(/^-+|-+$/g, '');
+
+  const sanitizeSlugTyping = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/\s+/g, '-')
+      .replace(/[^a-z0-9-]/g, '')
+      .replace(/-{2,}/g, '-')
+      .replace(/^-+/, '');
 
   const extractContentText = (json: Record<string, unknown> | undefined): string => {
     if (!json) return '';
@@ -328,6 +350,11 @@ export const PostEditor: React.FC<PostEditorProps> = ({
         content_html: activeHtml || undefined,
         status: targetStatus,
         is_featured: isFeatured,
+        published_at: publishedAt
+          ? new Date(publishedAt).toISOString()
+          : targetStatus === 'published'
+            ? new Date().toISOString()
+            : null,
         scheduled_at: targetStatus === 'scheduled' && scheduledAt ? new Date(scheduledAt).toISOString() : null,
         author_id: selectedAuthorId || null,
         category_ids: selectedCategoryIds,
@@ -353,6 +380,8 @@ export const PostEditor: React.FC<PostEditorProps> = ({
       setStatus(savedPost.status);
       setInitialStatus(savedPost.status);
       setInitialSlug(savedPost.slug || '');
+      setPublishedAt(toDateTimeLocal(savedPost.published_at));
+      setScheduledAt(toDateTimeLocal(savedPost.scheduled_at));
       if (onSaveSuccess) onSaveSuccess(savedPost);
 
       // Clean up local recovery backup upon intentional save
@@ -671,9 +700,10 @@ export const PostEditor: React.FC<PostEditorProps> = ({
                   type="text"
                   value={slug}
                   onChange={(e) => {
-                    setSlug(generateSlug(e.target.value));
+                    setSlug(sanitizeSlugTyping(e.target.value));
                     setSlugCustomized(true);
                   }}
+                  onBlur={() => setSlug((prev) => generateSlug(prev))}
                   placeholder="article-slug"
                   style={{
                     border: '1px solid #cbd5e1',
@@ -1163,9 +1193,9 @@ export const PostEditor: React.FC<PostEditorProps> = ({
                 </select>
               </div>
 
-              {status === 'scheduled' && (
-                <div className="zw-admin-form-group">
-                  <label className="zw-admin-label">Schedule Date & Time</label>
+              {status === 'scheduled' ? (
+                <div className="zw-admin-form-group" style={{ marginTop: '12px' }}>
+                  <label className="zw-admin-label">Schedule Date &amp; Time</label>
                   <input
                     type="datetime-local"
                     value={scheduledAt}
@@ -1175,6 +1205,35 @@ export const PostEditor: React.FC<PostEditorProps> = ({
                   <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
                     Post will automatically publish once this timestamp is reached.
                   </div>
+                </div>
+              ) : (
+                <div className="zw-admin-form-group" style={{ marginTop: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                    <label className="zw-admin-label" style={{ margin: 0 }}>Publish Date &amp; Time</label>
+                    {publishedAt && (
+                      <button
+                        type="button"
+                        onClick={() => setPublishedAt('')}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          fontSize: '11px',
+                          color: '#64748b',
+                          cursor: 'pointer',
+                          padding: 0,
+                          textDecoration: 'underline',
+                        }}
+                      >
+                        Reset to Now
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="datetime-local"
+                    value={publishedAt}
+                    onChange={(e) => setPublishedAt(e.target.value)}
+                    className="zw-admin-input"
+                  />
                 </div>
               )}
 
@@ -1194,7 +1253,7 @@ export const PostEditor: React.FC<PostEditorProps> = ({
 
           {/* Author Card */}
           <div className="zw-admin-card">
-            <div className="zw-admin-card-header">Author (E-E-A-T)</div>
+            <div className="zw-admin-card-header">Author</div>
             <div className="zw-admin-card-body">
               <select
                 value={selectedAuthorId}

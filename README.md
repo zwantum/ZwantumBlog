@@ -306,6 +306,25 @@ export default function AdminBlogPage() {
   }
   ```
 
+### 6. Clickable Tag Archive Page (`app/blog/tag/[slug]/page.tsx`)
+```tsx
+import { getTagMetadata } from '@zwantum/blog/next/server';
+import { BlogProvider, BlogTagArchive } from '@zwantum/blog/react';
+import { blogClient } from '@/lib/blogClient';
+
+export async function generateMetadata({ params }: { params: { slug: string } }) {
+  return getTagMetadata(params.slug, blogClient);
+}
+
+export default function TagArchivePage({ params }: { params: { slug: string } }) {
+  return (
+    <BlogProvider client={blogClient}>
+      <BlogTagArchive tagSlug={params.slug} />
+    </BlogProvider>
+  );
+}
+```
+
 ---
 
 ## 🌟 Key Features & Capabilities
@@ -322,26 +341,31 @@ export default function AdminBlogPage() {
   - **Update without Redirect**: Saves the new slug directly without adding a redirect rule.
 * **Dedicated Manager**: View, search, add custom rules, and track hit counts under **Settings &rarr; 301 Redirects**.
 
-### 3. Bulk Selection Toolbar
-* Check one, multiple, or all posts in the post list view.
-* Instant action bar displays the live selection count with one-click actions:
-  - **`✓ Publish`**: Bulk publish selected posts.
-  - **`📄 Make Draft`**: Bulk convert selected posts to draft.
-  - **`🗑 Move to Trash`**: Bulk trash selected posts.
-  - In Trash view: **`Restore Selected`** and **`Delete Permanently`**.
-  - **`Deselect All`** and table header indeterminate checkbox support.
+### 3. Bulk Selection, Bulk Edit & Bulk Import
+* **Bulk Selection & Smart Toolbar**: Check one, multiple, or all posts with contextual actions:
+  - **Bulk Edit**: Update Categories (add or replace), Tags (add or replace), Author, and Status across multiple articles in one modal.
+  - **Smart Status Actions**: **Publish** and **Make Draft** only appear when relevant to the selected posts.
+  - **View / Preview Post**: Live **View Post** link for published articles and interactive **Preview Post** modal for drafts/scheduled posts.
+* **Bulk Excel (.xlsx/.csv) & JSON Import**: Import batches of articles from `.xlsx`, `.xls`, `.csv`, or `.json` (file upload or pasted JSON) with downloadable templates, auto-resolved categories/tags, and automatic **Default Featured Image** fallback.
 
-### 4. Portable Backup & Disaster Recovery
+### 4. Tag Management & Deduplication
+* **Dedicated Tag Manager**: Manage tag names, URL slugs, descriptions, and SEO from the **Tags** sidebar view.
+* **Zero Duplicate Rows**: Adding tags in real time or via bulk import/edit reuses existing tag rows (`findOrCreate`) and links them through `blog_post_tags`.
+* **Automatic Propagation & Clickable Archives**: Updating a tag's name or slug automatically reflects on every linked article, and clicking any tag pill on the frontend opens its tag archive.
+
+### 5. Portable Backup & Disaster Recovery
 * **Full JSON Snapshot**: Exports all articles, authors, categories, tags, media metadata, comments, redirects, and settings with relational integrity.
 * **Safe Import Modes**:
   - **Merge**: Restores missing data and updates existing records.
   - **Replace**: Cleanly overwrites matching records with the backup file.
 * Located under **Settings &rarr; Backup & Recovery**.
 
-### 5. Editorial Typography & Dual Editor Modes
+### 6. Editorial Typography, Sticky Toolbar & Dual Editor Modes
+* **Sticky Toolbar & Text Alignment**: Formatting controls stay pinned while long articles scroll, with Left, Center, Right, and Justify alignment support.
+* **Publish Date & Backdating**: Edit publish date & time directly in the editor or select any past timestamp to backdate articles.
 * **True Editorial Drop Cap**: Strictly styles the first letter of the first paragraph; automatically resets for blockquotes, bullet lists, callouts, and captions.
-* **Dual-Mode Visual / HTML Editor**: Switch seamlessly between Tiptap visual WYSIWYG and raw HTML code mode with syntax highlighting.
-* **Figure Captions**: Dedicated caption field for featured imagery.
+* **Dual-Mode Visual / HTML Editor**: Switch seamlessly between Tiptap visual WYSIWYG and syntax-highlighted HTML code mode with **Find in HTML** search and clean block spacing.
+* **Default Featured Image & Captions**: Set a fallback cover image in **Settings &rarr; General Settings** used automatically whenever an article lacks a specific featured image.
 
 ---
 
@@ -362,6 +386,7 @@ export default function AdminBlogPage() {
 | `enableAutosave` | `boolean` | `true` | Automatic local recovery and draft autosaving |
 | `enableTableOfContents` | `boolean` | `true` | Automatic article table of contents |
 | `enableOgImageGenerator` | `boolean` | `true` | Automated social share card generator |
+| `defaultFeaturedImage` | `string` | `""` | Fallback image URL used when an article has no featured image |
 | `timezone` | `string` | `"UTC"` | Publication scheduling timezone |
 
 ---
@@ -404,6 +429,19 @@ Instead of manually wiring headings, cover images, share pills, tag badges, auth
   <BlogArticleReader post={post} />
 </BlogProvider>
 ```
+
+---
+
+## 🔄 Upgrading Existing Websites
+
+If a website already has `@zwantum/blog` installed and you want to pull in the latest features:
+
+1. **Update the npm package**:
+   ```bash
+   npm install @zwantum/blog@latest
+   ```
+2. **Run the incremental SQL migration** (safe & idempotent — preserves all existing posts, tags, and settings):
+   - Open **Supabase Dashboard &rarr; SQL Editor &rarr; New query** and run [`database/migrations/015_v1_3_updates.sql`](database/migrations/015_v1_3_updates.sql) (or re-run [`database/migrations/apply_all.sql`](database/migrations/apply_all.sql)).
 
 ---
 

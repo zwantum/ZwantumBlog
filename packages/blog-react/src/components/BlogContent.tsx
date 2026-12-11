@@ -114,6 +114,7 @@ function renderNode(
     case 'heading': {
       const level = node.attrs?.level || 2;
       const Tag = `h${level}` as keyof JSX.IntrinsicElements;
+      const textAlign = node.attrs?.textAlign as React.CSSProperties['textAlign'] | undefined;
       const rawText = (node.content || []).map((c) => c.text || '').join('');
       const headingId =
         rawText
@@ -123,14 +124,19 @@ function renderNode(
           .replace(/[\s_-]+/g, '-')
           .replace(/^-+|-+$/g, '') || `section-${index}`;
       return (
-        <Tag key={index} id={headingId}>
+        <Tag key={index} id={headingId} style={textAlign ? { textAlign } : undefined}>
           {renderChildren(node.content, customRenderers)}
         </Tag>
       );
     }
 
     case 'paragraph': {
-      return <p key={index}>{renderChildren(node.content, customRenderers)}</p>;
+      const textAlign = node.attrs?.textAlign as React.CSSProperties['textAlign'] | undefined;
+      return (
+        <p key={index} style={textAlign ? { textAlign } : undefined}>
+          {renderChildren(node.content, customRenderers)}
+        </p>
+      );
     }
 
     case 'bulletList': {
@@ -164,7 +170,12 @@ function renderNode(
     }
 
     case 'blockquote': {
-      return <blockquote key={index}>{renderChildren(node.content, customRenderers)}</blockquote>;
+      const textAlign = node.attrs?.textAlign as React.CSSProperties['textAlign'] | undefined;
+      return (
+        <blockquote key={index} style={textAlign ? { textAlign } : undefined}>
+          {renderChildren(node.content, customRenderers)}
+        </blockquote>
+      );
     }
 
     case 'codeBlock': {

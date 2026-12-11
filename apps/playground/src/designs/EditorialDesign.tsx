@@ -300,9 +300,6 @@ export const EditorialDesign: React.FC = () => {
         }}
       >
         <span>© {new Date().getFullYear()} Zwantum. All rights reserved.</span>
-        <span>
-          Powered by <strong style={{ color: '#1c1917' }}>Zwantum</strong>
-        </span>
       </footer>
     </div>
   );

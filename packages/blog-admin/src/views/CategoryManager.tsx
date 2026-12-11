@@ -108,7 +108,14 @@ export const CategoryManager: React.FC<CategoryManagerProps> = ({ client, classN
 
   const handleSlugChange = (val: string) => {
     setIsSlugCustomized(true);
-    setSlug(slugify(val));
+    setSlug(
+      val
+        .toLowerCase()
+        .replace(/\s+/g, '-')
+        .replace(/[^a-z0-9-]/g, '')
+        .replace(/-{2,}/g, '-')
+        .replace(/^-+/, '')
+    );
   };
 
   // Device file upload

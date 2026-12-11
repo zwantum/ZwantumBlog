@@ -79,5 +79,7 @@ export interface PostFilterInput {
   isFeatured?: boolean;
   contentType?: string;
   search?: string;
+  dateFrom?: string;
+  dateTo?: string;
   includeTrashed?: boolean;
 }

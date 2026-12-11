@@ -253,6 +253,7 @@ export const BlogAdmin: React.FC<BlogAdminProps> = ({
     { key: 'overview', label: 'Overview', icon: Icons.Overview, badge: undefined },
     { key: 'posts', label: 'Posts', icon: Icons.Posts, badge: undefined },
     { key: 'categories', label: 'Categories', icon: Icons.Categories, badge: undefined },
+    { key: 'tags', label: 'Tags', icon: Icons.Tags, badge: undefined },
     { key: 'authors', label: 'Authors', icon: Icons.Authors, badge: undefined },
     ...(isMediaEnabled
       ? [{ key: 'media', label: 'Media', icon: Icons.Media, badge: undefined }]
@@ -482,6 +483,8 @@ export const BlogAdmin: React.FC<BlogAdminProps> = ({
           {activeView === 'posts' && (
             <PostList
               client={client}
+              siteUrl={siteUrl}
+              basePath={basePath}
               onNavigateToNewPost={() => {
                 setEditingPostId(undefined);
                 setActiveView('new-post');
@@ -570,9 +573,6 @@ export const BlogAdmin: React.FC<BlogAdminProps> = ({
           }}
         >
           <span>© {new Date().getFullYear()} Zwantum. All rights reserved.</span>
-          <span style={{ fontWeight: 500, color: '#475569' }}>
-            Powered by <strong style={{ color: '#0f172a' }}>Zwantum</strong>
-          </span>
         </footer>
       </div>
 

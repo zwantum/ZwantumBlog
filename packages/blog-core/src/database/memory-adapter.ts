@@ -145,12 +145,15 @@ export class MemoryDatabaseAdapter implements BlogDatabaseAdapter {
   async getPosts(params?: PaginationParams & PostFilterInput): Promise<PaginatedResult<Post>> {
     const page = params?.page || 1;
     const limit = params?.limit || 10;
-    const includeTrashed = params?.includeTrashed || false;
+    const requestingTrash =
+      params?.includeTrashed ||
+      params?.status === 'trash' ||
+      (Array.isArray(params?.status) && params.status.includes('trash'));
 
     let items = Array.from(this.posts.values());
 
     // Filter trashed
-    if (!includeTrashed) {
+    if (!requestingTrash) {
       items = items.filter((p) => p.status !== 'trash' && !p.deleted_at);
     }
 
@@ -215,6 +218,23 @@ export class MemoryDatabaseAdapter implements BlogDatabaseAdapter {
           p.slug.toLowerCase().includes(q) ||
           (p.excerpt && p.excerpt.toLowerCase().includes(q))
         );
+      });
+    }
+
+    // Date range filter
+    if (params?.dateFrom) {
+      const fromTs = new Date(`${params.dateFrom}T00:00:00.000`).getTime();
+      items = items.filter((p) => {
+        const d = new Date(p.published_at || p.created_at).getTime();
+        return d >= fromTs;
+      });
+    }
+
+    if (params?.dateTo) {
+      const toTs = new Date(`${params.dateTo}T23:59:59.999`).getTime();
+      items = items.filter((p) => {
+        const d = new Date(p.published_at || p.created_at).getTime();
+        return d <= toTs;
       });
     }
 
@@ -339,8 +359,10 @@ export class MemoryDatabaseAdapter implements BlogDatabaseAdapter {
     }
 
     let publishedAt = existing.published_at;
-    if (input.status === 'published' && !existing.published_at) {
-      publishedAt = input.published_at || now;
+    if (input.published_at !== undefined) {
+      publishedAt = input.published_at;
+    } else if (input.status === 'published' && !existing.published_at) {
+      publishedAt = now;
     }
 
     const updated: Post = {
@@ -581,13 +603,22 @@ export class MemoryDatabaseAdapter implements BlogDatabaseAdapter {
   }
 
   async createTag(input: TagInput): Promise<Tag> {
+    const resolvedSlug = input.slug || input.name.toLowerCase().replace(/[^a-z0-9]/g, '-');
+    const normalizedName = input.name.trim().toLowerCase();
+    const existing = Array.from(this.tags.values()).find(
+      (t) => t.slug.toLowerCase() === resolvedSlug.toLowerCase() || t.name.trim().toLowerCase() === normalizedName
+    );
+    if (existing) {
+      return existing;
+    }
+
     const now = new Date().toISOString();
     const id = uuid();
     const robots = input.robots || (input.no_index ? 'noindex,follow' : 'index,follow');
     const tag: Tag = {
       id,
-      name: input.name,
-      slug: input.slug || input.name.toLowerCase().replace(/[^a-z0-9]/g, '-'),
+      name: input.name.trim(),
+      slug: resolvedSlug,
       description: input.description || null,
       seo_title: input.seo_title || null,
       seo_description: input.seo_description || null,
@@ -599,6 +630,7 @@ export class MemoryDatabaseAdapter implements BlogDatabaseAdapter {
       updated_at: now,
     };
     this.tags.set(id, tag);
+    this.saveState();
     return tag;
   }
 
@@ -619,11 +651,19 @@ export class MemoryDatabaseAdapter implements BlogDatabaseAdapter {
       updated_at: new Date().toISOString(),
     };
     this.tags.set(id, updated);
+    this.saveState();
     return updated;
   }
 
   async deleteTag(id: string): Promise<boolean> {
-    return this.tags.delete(id);
+    const deleted = this.tags.delete(id);
+    if (deleted) {
+      for (const tagSet of this.postTags.values()) {
+        tagSet.delete(id);
+      }
+      this.saveState();
+    }
+    return deleted;
   }
 
   private updateTagPostCount(tagId: string): void {

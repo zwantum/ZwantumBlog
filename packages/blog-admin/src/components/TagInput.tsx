@@ -105,13 +105,15 @@ export const TagInput: React.FC<TagInputProps> = ({
 
       if (!existingTag && client) {
         try {
-          const created = await client.tags.create({
+          const created = await client.tags.findOrCreate({
             name,
             slug,
           });
           existingTag = created;
-          newTagsCreated.push(created);
-          onTagCreated?.(created);
+          if (!localTags.some((t) => t.id === created.id)) {
+            newTagsCreated.push(created);
+            onTagCreated?.(created);
+          }
         } catch {
           // Fallback in-memory tag
           const tempTag: Tag = {

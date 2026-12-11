@@ -21,7 +21,17 @@ export const PreserveStyleAndClass = Extension.create({
         attributes: {
           style: {
             default: null,
-            parseHTML: (element) => element.getAttribute('style') || null,
+            parseHTML: (element) => {
+              const raw = element.getAttribute('style');
+              if (!raw) return null;
+              // text-align is managed by the TextAlign extension
+              const cleaned = raw
+                .split(';')
+                .map((s) => s.trim())
+                .filter((s) => s && !/^text-align\s*:/i.test(s))
+                .join('; ');
+              return cleaned || null;
+            },
             renderHTML: (attributes) => {
               if (!attributes.style) return {};
               return { style: attributes.style };

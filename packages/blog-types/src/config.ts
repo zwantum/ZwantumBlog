@@ -66,6 +66,7 @@ export interface BlogSettings {
   enableAutosave?: boolean;
   enableTableOfContents?: boolean;
   enableOgImageGenerator?: boolean;
+  defaultFeaturedImage?: string;
   timezone: string;
   custom?: Record<string, unknown>;
 }
